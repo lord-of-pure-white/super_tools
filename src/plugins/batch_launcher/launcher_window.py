@@ -2,6 +2,8 @@
 from PySide6.QtWidgets import QMainWindow
 
 from src.core.plugin_base import BasePlugin
+from src.core.animations import fade_in
+from src.config.theme import Theme, plugin_style
 from src.plugins.batch_launcher.project_manager import ProjectManager
 
 
@@ -16,8 +18,8 @@ class LauncherWindow(QMainWindow):
         self.setMinimumSize(750, 500)
         self.resize(900, 600)
 
-        self.setStyleSheet("""
-            QMainWindow { background: #1e1e22; }
+        self.setStyleSheet(f"""
+            QMainWindow {{ background: {Theme.BG_PRIMARY}; }}
         """)
 
         self._manager = ProjectManager()
@@ -42,3 +44,4 @@ class BatchLauncherPlugin(BasePlugin):
         self._window.show()
         self._window.raise_()
         self._window.activateWindow()
+        fade_in(self._window, 200)

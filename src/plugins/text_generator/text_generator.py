@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
 )
 
 from src.core.plugin_base import BasePlugin
+from src.core.animations import fade_in
+from src.config.theme import plugin_style
 from src.config.settings import load_json, save_json
 
 TEMPLATES_DIR = Path(__file__).parent.parent.parent.parent / "data" / "templates"
@@ -389,8 +391,9 @@ class TextGeneratorPlugin(BasePlugin):
             self._window = TextGeneratorWidget()
             self._window.setWindowTitle("文本生成器 - 万能工作台")
             self._window.resize(900, 650)
-            self._window.setStyleSheet("QWidget { background: #1e1e22; color: #ddd; font-family: 'Microsoft YaHei'; }")
+            self._window.setStyleSheet(plugin_style())
             self._widget = self._window
         self._window.show()
         self._window.raise_()
         self._window.activateWindow()
+        fade_in(self._window, 200)

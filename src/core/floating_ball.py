@@ -1,5 +1,6 @@
 """悬浮球 —— 屏幕边缘可拖动的圆形按钮"""
-from PySide6.QtCore import Qt, QPoint, QSize, QTimer, Signal, Property, QEasingCurve
+import math
+from PySide6.QtCore import Qt, QPoint, QSize, QTimer, Signal, Property, QEasingCurve, QVariantAnimation
 from PySide6.QtGui import (
     QPainter, QColor, QBrush, QPen, QFont, QRadialGradient,
     QCursor, QAction, QMouseEvent,
@@ -7,6 +8,8 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QWidget, QMenu, QGraphicsOpacityEffect, QApplication,
 )
+
+from src.config.theme import Theme
 
 
 class FloatingBall(QWidget):
@@ -41,7 +44,7 @@ class FloatingBall(QWidget):
         )
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.setFixedSize(self._size + 12, self._size + 12)  # padding for shadow
+        self.setFixedSize(self._size + 16, self._size + 16)  # padding for glow
 
         # 状态
         self._dragging = False
@@ -52,14 +55,21 @@ class FloatingBall(QWidget):
         self._auto_hide_timer.setInterval(2000)
         self._auto_hide_timer.timeout.connect(self._auto_dock)
 
-        # 动画
+        # 贴边动画
         self._anim_timer = QTimer(self)
         self._anim_timer.setInterval(16)  # ~60fps
         self._anim_timer.timeout.connect(self._animate_step)
         self._anim_target: QPoint | None = None
         self._anim_start: QPoint | None = None
         self._anim_progress = 0.0
-        self._anim_duration = 300  # ms
+        self._anim_duration = 350  # ms
+
+        # hover glow 平滑过渡
+        self._glow_anim = QVariantAnimation(self)
+        self._glow_anim.setDuration(250)
+        self._glow_anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._glow_anim.valueChanged.connect(lambda v: self.update())
+        self._glow_t = 0.0  # 0=idle, 1=hovered
 
         # 透明度效果
         self._opacity_effect = QGraphicsOpacityEffect(self)
@@ -73,24 +83,8 @@ class FloatingBall(QWidget):
         self._position_to_edge()
 
     def _setup_context_menu(self) -> None:
-        """右键菜单"""
         self._menu = QMenu(self)
-        self._menu.setStyleSheet("""
-            QMenu {
-                background: #2b2b2b;
-                color: #e0e0e0;
-                border: 1px solid #555;
-                border-radius: 6px;
-                padding: 4px;
-            }
-            QMenu::item {
-                padding: 6px 24px;
-                border-radius: 4px;
-            }
-            QMenu::item:selected {
-                background: #4a4a4a;
-            }
-        """)
+        # 菜单样式由全局主题提供
 
         settings_action = QAction("⚙  设置", self)
         settings_action.triggered.connect(self._on_settings)
@@ -103,11 +97,9 @@ class FloatingBall(QWidget):
         self._menu.addAction(quit_action)
 
     def _on_settings(self) -> None:
-        """打开设置（占位）"""
         pass
 
     def _position_to_edge(self) -> None:
-        """将悬浮球定位到屏幕边缘"""
         screen = QApplication.primaryScreen()
         if not screen:
             return
@@ -118,7 +110,6 @@ class FloatingBall(QWidget):
         self.move(x, y)
 
     def _auto_dock(self) -> None:
-        """自动贴边"""
         screen = QApplication.primaryScreen()
         if not screen:
             return
@@ -131,87 +122,110 @@ class FloatingBall(QWidget):
         self._animate_to(QPoint(target_x, current.y()))
 
     def _animate_to(self, target: QPoint) -> None:
-        """平滑动画移动到目标位置"""
         self._anim_target = target
         self._anim_start = self.pos()
         self._anim_progress = 0.0
         self._anim_timer.start()
 
     def _animate_step(self) -> None:
-        """动画帧"""
-        import math
         self._anim_progress += 16.0 / self._anim_duration
         if self._anim_progress >= 1.0:
             self._anim_progress = 1.0
             self._anim_timer.stop()
-            self.move(self._anim_target)
+            if self._anim_target:
+                self.move(self._anim_target)
 
-        # ease-out 缓动
-        t = 1 - (1 - self._anim_progress) ** 3
-        x = int(self._anim_start.x() + (self._anim_target.x() - self._anim_start.x()) * t)
-        y = int(self._anim_start.y() + (self._anim_target.y() - self._anim_start.y()) * t)
-        self.move(x, y)
+        t = 1 - math.pow(1 - self._anim_progress, 3)
+        if self._anim_start and self._anim_target:
+            x = int(self._anim_start.x() + (self._anim_target.x() - self._anim_start.x()) * t)
+            y = int(self._anim_start.y() + (self._anim_target.y() - self._anim_start.y()) * t)
+            self.move(x, y)
 
     # ------------------- 事件处理 -------------------
 
     def paintEvent(self, event) -> None:
-        """绘制悬浮球"""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
 
-        center = QPoint(self.width() // 2, self.height() // 2)
+        cx = self.width() // 2
+        cy = self.height() // 2
         radius = self._size // 2
 
-        # 外发光（hover 时更强）
-        glow_radius = radius + 6 if self._hovered else radius + 2
-        glow = QRadialGradient(center, glow_radius)
-        glow_color = QColor(100, 180, 255, 60) if self._hovered else QColor(100, 160, 220, 25)
+        # glow 半径平滑过渡
+        glow_extra = 3 + int(self._glow_t * 6)
+        glow_alpha = 30 + int(self._glow_t * 50)
+
+        # 外发光
+        glow_radius = radius + glow_extra
+        glow = QRadialGradient(QPoint(cx, cy), glow_radius)
+        glow_color = QColor(*Theme.BALL_GLOW[:3], glow_alpha)
         glow.setColorAt(0, glow_color)
+        glow.setColorAt(0.6, QColor(*Theme.BALL_GLOW[:3], glow_alpha // 2))
         glow.setColorAt(1, QColor(0, 0, 0, 0))
         painter.setBrush(QBrush(glow))
         painter.setPen(Qt.NoPen)
-        painter.drawEllipse(center, glow_radius, glow_radius)
+        painter.drawEllipse(QPoint(cx, cy), glow_radius, glow_radius)
 
         # 主体圆形
         body_grad = QRadialGradient(
-            QPoint(center.x() - radius * 0.3, center.y() - radius * 0.3),
+            QPoint(cx - radius * 0.3, cy - radius * 0.3),
             radius * 1.2
         )
-        body_grad.setColorAt(0, QColor(80, 160, 240))
-        body_grad.setColorAt(0.7, QColor(50, 120, 200))
-        body_grad.setColorAt(1, QColor(30, 80, 160))
+        body_grad.setColorAt(0, QColor(*Theme.BALL_TOP))
+        body_grad.setColorAt(0.7, QColor(*Theme.BALL_MID))
+        body_grad.setColorAt(1, QColor(*Theme.BALL_BOTTOM))
         painter.setBrush(QBrush(body_grad))
-        painter.setPen(QPen(QColor(60, 140, 220, 180), 2))
-        painter.drawEllipse(center, radius, radius)
+        pen_color = QColor(*Theme.BALL_BORDER[:3], 200 + int(self._glow_t * 55))
+        painter.setPen(QPen(pen_color, 2))
+        painter.drawEllipse(QPoint(cx, cy), radius, radius)
+
+        # 高光（顶部亮斑）
+        highlight = QRadialGradient(
+            QPoint(cx - radius // 3, cy - radius // 3),
+            radius * 0.5
+        )
+        highlight.setColorAt(0, QColor(255, 255, 255, 40))
+        highlight.setColorAt(1, QColor(255, 255, 255, 0))
+        painter.setBrush(QBrush(highlight))
+        painter.setPen(Qt.NoPen)
+        painter.drawEllipse(QPoint(cx, cy), radius, radius)
 
         # 菜单图标（三横线）
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QBrush(QColor(255, 255, 255, 220)))
+        alpha = 220 + int(self._glow_t * 35)
+        painter.setBrush(QBrush(QColor(255, 255, 255, alpha)))
         bar_w = 16
         bar_h = 2.5
         bar_spacing = 6
         for i in range(3):
-            by = center.y() - bar_spacing + i * bar_spacing
+            by = cy - bar_spacing + i * bar_spacing
             painter.drawRoundedRect(
-                int(center.x() - bar_w / 2), int(by - bar_h / 2),
+                int(cx - bar_w / 2), int(by - bar_h / 2),
                 bar_w, int(bar_h), 1, 1
             )
 
         painter.end()
 
     def enterEvent(self, event) -> None:
-        """鼠标进入"""
         self._hovered = True
         self._opacity_effect.setOpacity(1.0)
         self._auto_hide_timer.stop()
-        self.update()
+
+        # 平滑过渡 glow
+        self._glow_anim.stop()
+        self._glow_anim.setStartValue(self._glow_t)
+        self._glow_anim.setEndValue(1.0)
+        self._glow_anim.start()
 
     def leaveEvent(self, event) -> None:
-        """鼠标离开"""
         self._hovered = False
         self._opacity_effect.setOpacity(self._opacity)
         self._auto_hide_timer.start()
-        self.update()
+
+        self._glow_anim.stop()
+        self._glow_anim.setStartValue(self._glow_t)
+        self._glow_anim.setEndValue(0.0)
+        self._glow_anim.start()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.LeftButton:

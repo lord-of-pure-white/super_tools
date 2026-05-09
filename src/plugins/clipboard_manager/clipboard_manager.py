@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
 )
 
 from src.core.plugin_base import BasePlugin
+from src.core.animations import fade_in
+from src.config.theme import plugin_style
 from src.config.settings import load_json, save_json
 
 HISTORY_FILE = Path(__file__).parent.parent.parent.parent / "data" / "clipboard_history.json"
@@ -211,8 +213,9 @@ class ClipboardPlugin(BasePlugin):
             self._window = ClipboardManagerWidget()
             self._window.setWindowTitle("剪贴板增强 - 万能工作台")
             self._window.resize(500, 600)
-            self._window.setStyleSheet("QWidget { background: #1e1e22; color: #ddd; font-family: 'Microsoft YaHei'; }")
+            self._window.setStyleSheet(plugin_style())
             self._widget = self._window
         self._window.show()
         self._window.raise_()
         self._window.activateWindow()
+        fade_in(self._window, 200)

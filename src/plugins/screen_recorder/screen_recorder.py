@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
 )
 
 from src.core.plugin_base import BasePlugin
+from src.core.animations import fade_in
+from src.config.theme import plugin_style
 
 
 class RegionSelector(QWidget):
@@ -312,8 +314,9 @@ class ScreenRecorderPlugin(BasePlugin):
             self._window = ScreenRecorderWidget()
             self._window.setWindowTitle("录屏工具 - 万能工作台")
             self._window.resize(450, 400)
-            self._window.setStyleSheet("QWidget { background: #1e1e22; color: #ddd; font-family: 'Microsoft YaHei'; }")
+            self._window.setStyleSheet(plugin_style())
             self._widget = self._window
         self._window.show()
         self._window.raise_()
         self._window.activateWindow()
+        fade_in(self._window, 200)

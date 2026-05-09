@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (
 )
 
 from src.core.plugin_base import BasePlugin
+from src.core.animations import fade_in
+from src.config.theme import plugin_style
 from src.plugins.text_editor.file_manager import FileManager
 from src.plugins.text_editor.search_replace import SearchReplacePanel
 from src.plugins.text_editor.text_diff import DiffPanel

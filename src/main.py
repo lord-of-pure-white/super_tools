@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu, QStyle
 from PySide6.QtGui import QIcon, QAction
 
 from src.config.settings import load_config
+from src.config.theme import Theme
 from src.core.floating_ball import FloatingBall
 from src.core.function_panel import FunctionPanel
 
@@ -33,6 +34,7 @@ class WorkstationApp:
         self._app = QApplication(sys.argv)
         self._app.setApplicationName("万能工作台")
         self._app.setQuitOnLastWindowClosed(False)
+        self._app.setStyleSheet(Theme.get_global_stylesheet())
 
         self._config = load_config()
         self._plugins = {}

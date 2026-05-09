@@ -7,6 +7,8 @@ from PySide6.QtWidgets import (
     QTreeWidget, QTreeWidgetItem, QFrame, QProgressBar,
 )
 from src.core.plugin_base import BasePlugin
+from src.core.animations import fade_in
+from src.config.theme import plugin_style
 
 
 # ── 后台数据采集线程 ──────────────────────────
@@ -348,8 +350,9 @@ class SystemMonitorPlugin(BasePlugin):
             self._window = SystemMonitorWidget()
             self._window.setWindowTitle("System Monitor - SuperTools")
             self._window.resize(650, 720)
-            self._window.setStyleSheet("QWidget{background:#1e1e22;color:#ddd;font-family:'Microsoft YaHei';}")
+            self._window.setStyleSheet(plugin_style())
             self._widget = self._window
         self._window.show()
         self._window.raise_()
         self._window.activateWindow()
+        fade_in(self._window, 200)
